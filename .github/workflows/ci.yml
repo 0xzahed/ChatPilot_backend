@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    env:
+      # Values for tests only.
+      DJANGO_ENV: development
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DEBUG: "True"
+      SECRET_KEY: test-secret-key-long-enough-for-hs256-123456
+      JWT_SECRET: test-jwt-secret-long-enough-for-hs256-123
+      CREDENTIAL_ENCRYPTION_KEY: test-only-insecure-encryption-key-32b
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
+      CELERY_RESULT_BACKEND: redis://localhost:6379/2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: pip install -r requirements/development.txt
+      - run: python -m pytest
+      - run: python manage.py makemigrations --check --dry-run
